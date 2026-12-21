@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ (API 31 ~ 36) 严格白名单云端备份与设备迁移规则：
+  - 在 cloud-backup 与 device-transfer 两个场景下均采用严格白名单，仅允许备份新版用户配置库
+    （papermatrix_config.db 及其 WAL/SHM）与 DataStore 用户偏好（datastore/）。
+  - 1.0.1 旧版混合库（papermatrix_launcher.db*）、聊天缓存库（papermatrix_chat_cache.db*）
+    以及本地天气定位缓存（papermatrix_live_weather_cache.xml）均不在白名单内，默认严格排除。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="papermatrix_config.db" />
+        <include domain="database" path="papermatrix_config.db-wal" />
+        <include domain="database" path="papermatrix_config.db-shm" />
+        <include domain="file" path="datastore/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="papermatrix_config.db" />
+        <include domain="database" path="papermatrix_config.db-wal" />
+        <include domain="database" path="papermatrix_config.db-shm" />
+        <include domain="file" path="datastore/" />
+    </device-transfer>
+</data-extraction-rules>

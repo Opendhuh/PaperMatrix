@@ -1,0 +1,6 @@
+{
+  "name": "纸阵桌面",
+  "description": "融合高克重铜版纸、哑光牛皮纸档案袋、点阵半调与 ASCII 等宽字符美学的 Android 系统桌面启动器。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,48 @@
+<resources>
+    <string name="app_name">纸阵桌面</string>
+    <string name="brand_stamp">PAPERMATRIX // PRESS</string>
+    <string name="notification_listener_label">纸阵桌面通知回执服务</string>
+
+    <!-- 页面标识 -->
+    <string name="page_all_apps">DIR // 全部应用</string>
+    <string name="page_home">DECK // 铜版首屏</string>
+    <string name="page_archives">FILE // 档案套件</string>
+
+    <!-- 卡片与交互 -->
+    <string name="card_clock_title">CHRONO // 时空点阵</string>
+    <string name="card_messages_title">RECEIPT // 通讯回执</string>
+    <string name="card_music_title">AUDIO // 声纹印版</string>
+    <string name="privacy_locked_stamp">CLASSIFIED // 已开启隐私遮蔽</string>
+    <string name="privacy_double_tap_hint">双击或点右上角锁键解除遮蔽</string>
+    <string name="reply_placeholder">输入快捷回复并回车发送…</string>
+    <string name="action_send">发送</string>
+    <string name="action_settings">桌面设置</string>
+    <string name="action_close">关闭</string>
+    <string name="action_confirm">确认</string>
+    <string name="action_cancel">取消</string>
+
+    <!-- 默认 Dock -->
+    <string name="dock_phone">电话</string>
+    <string name="dock_camera">相机</string>
+    <string name="dock_browser">浏览器</string>
+    <string name="dock_settings">设置</string>
+
+    <!-- 档案袋与总目录 -->
+    <string name="search_apps_hint">检索应用名称或包名…</string>
+    <string name="archive_empty_hint">袋内尚无应用，点击右上角 [+ 管理] 归档</string>
+    <string name="folder_manage_apps">管理应用</string>
+    <string name="folder_rename">重命名</string>
+    <string name="mode_dot_icon">点阵图标</string>
+    <string name="mode_ascii_tag">ASCII标签</string>
+
+    <!-- 设置面板 -->
+    <string name="settings_title">印刷工坊 // 桌面设置</string>
+    <string name="settings_section_theme">印刷配色主题</string>
+    <string name="settings_section_privacy">隐私遮蔽与自动锁</string>
+    <string name="settings_section_icons">档案袋图标渲染风格</string>
+    <string name="settings_section_system">系统桌面与通知权限</string>
+    <string name="status_enabled">已启用</string>
+    <string name="status_disabled">未开启</string>
+    <string name="action_open_notif_settings">前往开启通知使用权</string>
+    <string name="action_set_default_home">设为系统默认桌面</string>
+</resources>

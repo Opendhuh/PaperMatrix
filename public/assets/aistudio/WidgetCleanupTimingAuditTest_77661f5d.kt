@@ -1,0 +1,106 @@
+package com.example
+
+import android.appwidget.AppWidgetHost
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.WidgetGridSize
+import com.example.system.BoundWidgetProviderIdentity
+import com.example.system.PendingAppWidgetBindPayload
+import com.example.system.PendingWidgetBindStore
+import com.example.system.SystemAppWidgetManager
+import com.example.ui.screens.PaperMatrixExternalResultController
+import com.example.ui.screens.rememberPaperMatrixExternalResultController
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], shadows = [WidgetCleanupTimingAuditTest.HostShadow::class])
+class WidgetCleanupTimingAuditTest {
+    companion object {
+        lateinit var controller: PaperMatrixExternalResultController
+        var outstandingCommit: Int? = null
+        var deletionFails = false
+        val attempted = mutableListOf<Int>()
+        val notices = mutableListOf<String>()
+    }
+
+    @Implements(AppWidgetHost::class)
+    class HostShadow {
+        @Implementation
+        fun deleteAppWidgetId(id: Int) {
+            attempted += id
+            if (deletionFails) throw IllegalStateException("temporary host failure")
+        }
+    }
+
+    class TestHost : ComponentActivity() {
+        override fun onCreate(state: Bundle?) {
+            super.onCreate(state)
+            val systemWidgets = SystemAppWidgetManager(this)
+            setContent {
+                controller = rememberPaperMatrixExternalResultController(
+                    onImportPolaroidPhoto = { _, _ -> }, onImportMusicCover = {},
+                    onCheckWidgetBinding = { BoundWidgetProviderIdentity("example.notes", "example.notes.Provider") },
+                    onVerifyTargetBoardExists = { _, reply -> reply(true) },
+                    onCreateConfigureIntent = { null }, onIsConfigurationRequired = { false },
+                    onCommitSystemWidget = { outstandingCommit = it.appWidgetId },
+                    onDeleteAppWidgetId = systemWidgets::deleteAppWidgetId,
+                    onScheduleJumpPage = {}, onNotifyUser = { notices += it },
+                    onAllocateAppWidgetId = { 765 }, onBindIfAllowed = { _, _ -> true },
+                    onCreateBindIntent = { _, _ -> android.content.Intent() },
+                    onGetCommittedWidgetIds = { reply -> reply(emptySet()) },
+                    clearPendingOnCommit = false
+                )
+            }
+        }
+    }
+
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private fun start(saved: Bundle? = null) =
+        Robolectric.buildActivity(TestHost::class.java).create(saved).start().resume().visible()
+            .also { ShadowLooper.idleMainLooper() }
+
+    @Before fun reset() {
+        attempted.clear()
+        notices.clear()
+        outstandingCommit = null
+        deletionFails = false
+        context.getSharedPreferences(PendingWidgetBindStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test fun transientSystemDeletionFailureKeepsRecordForRetry() {
+        val store = PendingWidgetBindStore(context)
+        store.recordPendingWidgetId(567)
+        deletionFails = true
+        start()
+        assertEquals(listOf(567), attempted)
+        assertTrue("pending=" + store.getPendingWidgetIds() + " notices=" + notices,
+            567 in store.getPendingWidgetIds() && notices.none { it.contains("已清理") })
+    }
+
+    @Test fun recreationDuringPendingLayoutWriteKeepsBinding() {
+        val first = start()
+        val item = PendingAppWidgetBindPayload("board_test", 765, "example.notes", "example.notes.Provider",
+            "Notes", "Notes", WidgetGridSize.SIZE_4X2, true, true)
+        controller.beginBindSystemWidgetPayload(item, true, null)
+        assertEquals(765, outstandingCommit)
+        assertTrue(PendingWidgetBindStore(context).getPendingWidgetIds().contains(765))
+        val saved = Bundle()
+        first.saveInstanceState(saved).pause().stop().destroy()
+        ShadowLooper.idleMainLooper()
+        start(saved)
+        assertTrue("deletionAttempts=" + attempted + " outstandingCommit=" + outstandingCommit,
+            attempted.isEmpty())
+    }
+}
