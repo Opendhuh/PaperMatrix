@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.test.core.app.ApplicationProvider
+import com.example.system.WidgetCommitSnapshot
 import com.example.data.model.WidgetGridSize
 import com.example.system.BoundWidgetProviderIdentity
 import com.example.system.PendingAppWidgetBindPayload
@@ -59,8 +60,9 @@ class WidgetCleanupTimingAuditTest {
                     onScheduleJumpPage = {}, onNotifyUser = { notices += it },
                     onAllocateAppWidgetId = { 765 }, onBindIfAllowed = { _, _ -> true },
                     onCreateBindIntent = { _, _ -> android.content.Intent() },
-                    onGetCommittedWidgetIds = { reply -> reply(emptySet()) },
-                    clearPendingOnCommit = false
+                    onGetWidgetCommitSnapshot = { reply ->
+                        reply(WidgetCommitSnapshot(emptySet(), setOfNotNull(outstandingCommit)))
+                    }
                 )
             }
         }

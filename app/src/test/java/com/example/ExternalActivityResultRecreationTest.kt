@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import com.example.system.WidgetCommitSnapshot
 import com.example.data.model.WidgetGridSize
 import com.example.system.BoundWidgetProviderIdentity
 import com.example.system.PendingAppWidgetBindPayload
@@ -87,7 +88,9 @@ class ExternalActivityResultRecreationTest {
                     onAllocateAppWidgetId = { 777 },
                     onBindIfAllowed = { _, _ -> false },
                     onCreateBindIntent = { _, _ -> Intent(AppWidgetManager.ACTION_APPWIDGET_BIND) },
-                    onGetCommittedWidgetIds = { onResult -> onResult(TestHarness.committedWidgetIdsProvider()) }
+                    onGetWidgetCommitSnapshot = { reply ->
+                        reply(TestHarness.committedWidgetIdsProvider()?.let { WidgetCommitSnapshot(it, emptySet()) })
+                    }
                 )
                 TestHarness.latestController = controller
             }

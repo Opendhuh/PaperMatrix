@@ -62,6 +62,7 @@ import com.example.system.SystemAppWidgetManager
 import com.example.system.SystemMediaBridge
 import com.example.system.SystemTelemetryReader
 import com.example.system.SystemWidgetCommitValidator
+import com.example.system.WidgetCommitSnapshot
 import com.example.system.WidgetCommitPrecheckResult
 import com.example.system.WidgetResourceCleaner
 import com.example.system.WorkspaceMutationPlan
@@ -1053,7 +1054,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** 与工作区提交串行读取已持久化布局中的在用系统小组件 ID；读取失败返回 null 供调用方跳过清理 */
-    fun getCommittedSystemWidgetIds(onResult: (Set<Int>?) -> Unit) {
+    fun getWidgetCommitSnapshot(onResult: (WidgetCommitSnapshot?) -> Unit) {
         viewModelScope.launch {
             val workspaceResult = workspaceExecutor.readCommittedWorkspace()
             if (workspaceResult.isFailure) {
@@ -1072,14 +1073,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val protectedInFlight = synchronized(inFlightCommitWidgetIds) {
                 inFlightCommitWidgetIds.toSet()
             }
-            onResult(persistedCommitted + protectedInFlight)
+            onResult(WidgetCommitSnapshot(persistedCommitted, protectedInFlight))
         }
     }
 
     /** 基于可跨 Activity 重建恢复的纯字段 Payload 落盘第三方小组件：提交前强制复核提供方绑定与目标贴板存在性，且保证幂等不重复添加 */
     fun addSystemAppWidgetFromPayload(payload: PendingAppWidgetBindPayload) {
         // 同步标记正在落盘的 ID，防止与启动核对并发竞争误删
-        inFlightCommitWidgetIds.add(payload.appWidgetId)
+        if (!inFlightCommitWidgetIds.add(payload.appWidgetId)) return
         viewModelScope.launch {
             var precheckFailure: WidgetCommitPrecheckResult? = null
             try {

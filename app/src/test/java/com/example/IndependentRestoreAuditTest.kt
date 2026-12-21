@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import com.example.system.WidgetCommitSnapshot
 import com.example.data.model.WidgetGridSize
 import com.example.system.BoundWidgetProviderIdentity
 import com.example.system.PendingAppWidgetBindPayload
@@ -76,6 +77,7 @@ class IndependentRestoreAuditTest {
                     onDeleteAppWidgetId = { id -> TestHarness.deletedWidgetIds += id },
                     onScheduleJumpPage = { pageId -> TestHarness.scheduledJumps += pageId },
                     onNotifyUser = { msg -> TestHarness.notices += msg },
+                    onGetWidgetCommitSnapshot = { it(WidgetCommitSnapshot(emptySet(), emptySet())) },
                     onAllocateAppWidgetId = { 777 },
                     onBindIfAllowed = { _, _ -> false },
                     onCreateBindIntent = { _, _ -> Intent(AppWidgetManager.ACTION_APPWIDGET_BIND) }

@@ -100,11 +100,36 @@ class SystemMediaBridge(private val context: Context) {
     private val customCoverFile: File
         get() = File(context.filesDir, "custom_music_cover.jpg")
 
-    /** Google Play 合规模式不申请通知监听服务，媒体卡片默认使用内置印版音轨与用户自选封面 */
+    /** 注册系统活跃媒体会话变化监听（需已授予通知使用权；可安全重复调用） */
     fun startObserving(scope: CoroutineScope, onChanged: () -> Unit) {
         observerScope = scope
         onLiveSessionChanged = onChanged
-        detachActiveController()
+
+        if (!NotificationBridge.isNotificationAccessEnabled(context)) {
+            detachActiveController()
+            return
+        }
+        val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+            ?: return
+        val component = ComponentName(context, PaperNotificationListenerService::class.java)
+
+        if (!listenerRegistered) {
+            val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+                attachPreferredController(controllers.orEmpty())
+                onLiveSessionChanged?.invoke()
+            }
+            val registered = runCatching {
+                manager.addOnActiveSessionsChangedListener(listener, component, mainHandler)
+                true
+            }.getOrDefault(false)
+            if (registered) {
+                sessionsChangedListener = listener
+                listenerRegistered = true
+            }
+        }
+
+        val currentSessions = runCatching { manager.getActiveSessions(component) }.getOrNull().orEmpty()
+        attachPreferredController(currentSessions)
     }
 
     /** 释放媒体会话监听器（ViewModel onCleared 时调用） */
@@ -142,15 +167,21 @@ class SystemMediaBridge(private val context: Context) {
     }
 
     /**
-     * 轮询/读取当前活跃系统 MediaSession；合规模式下无受限通知监听权限，返回 null 自动展示内置印版音轨与用户相册封面。
+     * 轮询/读取当前活跃系统 MediaSession；若无权限或当前无活跃媒体播放则返回 null（外部自动回退演示曲目）。
      */
     fun pollSystemMediaState(): MusicTrackState? {
-        detachActiveController()
-        return null
-    }
+        if (!NotificationBridge.isNotificationAccessEnabled(context)) {
+            detachActiveController()
+            return null
+        }
 
-    @Suppress("unused")
-    private fun buildLiveStateFromController(chosen: MediaController): MusicTrackState? {
+        val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+            ?: return null
+        val component = ComponentName(context, PaperNotificationListenerService::class.java)
+        val sessions = runCatching { manager.getActiveSessions(component) }.getOrNull().orEmpty()
+        attachPreferredController(sessions)
+
+        val chosen = activeController ?: return null
         val metadata = chosen.metadata ?: return null
         val state = chosen.playbackState
 

@@ -30,6 +30,7 @@ import com.example.system.MissingBindStateCleanupOutcome
 import com.example.system.PendingAppWidgetBindPayload
 import com.example.system.PendingExternalRequestCodec
 import com.example.system.PendingWidgetBindReconciler
+import com.example.system.WidgetCommitSnapshot
 import com.example.system.PendingWidgetBindStore
 
 private const val KEY_POLAROID_PICK = "papermatrix_polaroid_pick"
@@ -45,7 +46,7 @@ private const val KEY_REG_PENDING = "KEY_COMPONENT_ACTIVITY_PENDING_RESULTS"
 /**
  * 桌面外部 ActivityResult 协调器（拍立得选图、音乐封面选图、系统小组件授权与配置）：
  * - 发起外部小组件授权或配置前，先将待处理的 `appWidgetId` 与在途请求码映射持久化至设备本地 [PendingWidgetBindStore]；
- * - 对已授权并正在异步落盘提交的 `appWidgetId` 通过 `rememberSaveable` 与调用方串行核对共同保护，防止重建期间误删；
+ * - 对已授权并正在异步落盘提交的 `appWidgetId` 通过当前 ViewModel 的在途任务保护，防止重建期间误删；
  * - 若已用桌面布局读取失败，直接跳过残留清理以保护在用组件；
  * - 仅在系统宿主确认 `deleteAppWidgetId` 成功后才移除待办并提示已清理，删除失败时保留待办记录以便稍后重试；
  * - 提交前强制复核系统 `appWidgetId` 绑定提供方一致性与目标贴板存在性，校验不通过立即回收 ID 并提示失败。
@@ -118,19 +119,6 @@ private fun <I, O> rememberKeyedActivityResultLauncher(
     return holder
 }
 
-private fun decodeWidgetIdSet(raw: String): Set<Int> {
-    if (raw.isBlank()) return emptySet()
-    return raw.split(',')
-        .mapNotNull { it.trim().toIntOrNull() }
-        .filter { it >= 0 }
-        .toSet()
-}
-
-private fun encodeWidgetIdSet(ids: Set<Int>): String {
-    if (ids.isEmpty()) return ""
-    return ids.filter { it >= 0 }.sorted().joinToString(",")
-}
-
 private fun captureRegistryRequestCode(registry: ActivityResultRegistry, key: String): Int? {
     val snapshot = Bundle()
     registry.onSaveInstanceState(snapshot)
@@ -195,8 +183,7 @@ internal fun rememberPaperMatrixExternalResultController(
     onAllocateAppWidgetId: () -> Int,
     onBindIfAllowed: (appWidgetId: Int, entry: InstalledWidgetProviderEntry) -> Boolean,
     onCreateBindIntent: (appWidgetId: Int, entry: InstalledWidgetProviderEntry) -> Intent,
-    onGetCommittedWidgetIds: (onResult: (Set<Int>?) -> Unit) -> Unit = { it(emptySet()) },
-    clearPendingOnCommit: Boolean = true
+    onGetWidgetCommitSnapshot: (onResult: (WidgetCommitSnapshot?) -> Unit) -> Unit
 ): PaperMatrixExternalResultController {
     val context = LocalContext.current
     val pendingBindStore = remember(context) { PendingWidgetBindStore(context) }
@@ -227,13 +214,11 @@ internal fun rememberPaperMatrixExternalResultController(
     val latestAllocateId by rememberUpdatedState(onAllocateAppWidgetId)
     val latestBindIfAllowed by rememberUpdatedState(onBindIfAllowed)
     val latestCreateBindIntent by rememberUpdatedState(onCreateBindIntent)
-    val latestGetCommittedWidgetIds by rememberUpdatedState(onGetCommittedWidgetIds)
+    val latestGetWidgetCommitSnapshot by rememberUpdatedState(onGetWidgetCommitSnapshot)
 
     // 无条件在根部注册 rememberSaveable，早于任何 Loading/Ready 分支恢复
     var pendingPolaroidWidgetId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingWidgetBindEncoded by rememberSaveable { mutableStateOf("") }
-    // 已授权并正在异步落盘的 appWidgetId 集合，防止落盘期间 Activity 重建触发启动核对误删
-    var inFlightCommitIdsRaw by rememberSaveable { mutableStateOf("") }
 
     fun attemptDeleteWidgetId(appWidgetId: Int): Boolean {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID || appWidgetId < 0) return false
@@ -251,20 +236,15 @@ internal fun rememberPaperMatrixExternalResultController(
         return deleted
     }
 
-    fun commitWidgetAndSyncPending(payload: PendingAppWidgetBindPayload) {
-        if (clearPendingOnCommit) {
-            pendingBindStore.removePendingWidgetId(payload.appWidgetId)
-        } else {
-            val updated = decodeWidgetIdSet(inFlightCommitIdsRaw) + payload.appWidgetId
-            inFlightCommitIdsRaw = encodeWidgetIdSet(updated)
-        }
+    fun submitWidget(payload: PendingAppWidgetBindPayload) {
+        // ViewModel owns this commit until it completes. Only it may clear the pending record.
         latestScheduleJump(payload.pageId)
         latestCommitWidget(payload)
     }
 
-    fun requestCommittedIdsSafely(onLoaded: (Set<Int>?) -> Unit) {
+    fun requestSnapshotSafely(onLoaded: (WidgetCommitSnapshot?) -> Unit) {
         val invoked = runCatching {
-            latestGetCommittedWidgetIds(onLoaded)
+            latestGetWidgetCommitSnapshot(onLoaded)
             true
         }.getOrDefault(false)
         if (!invoked) {
@@ -279,34 +259,30 @@ internal fun rememberPaperMatrixExternalResultController(
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         val callbackWidgetId = rawId.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID && it >= 0 }
 
-        requestCommittedIdsSafely { committedIds ->
+        requestSnapshotSafely { snapshot ->
             // ② 已用桌面布局读取失败时跳过清理，保护在用组件并保留待办待下次重试
-            if (committedIds == null) {
+            if (snapshot == null) {
                 latestNotify(
                     PendingWidgetBindReconciler.formatMissingStateNotice(
                         outcome = MissingBindStateCleanupOutcome.LAYOUT_READ_FAILED,
                         recycledCount = 0
                     )
                 )
-                return@requestCommittedIdsSafely
+                return@requestSnapshotSafely
             }
 
             val currentActiveId = PendingExternalRequestCodec
                 .decodeBindPayload(pendingWidgetBindEncoded)
                 ?.appWidgetId
             val persistedPending = pendingBindStore.getPendingWidgetIds()
-            val protectedInFlight = decodeWidgetIdSet(inFlightCommitIdsRaw)
-                .filter { it in persistedPending && it !in committedIds }
-                .toSet()
-            inFlightCommitIdsRaw = encodeWidgetIdSet(protectedInFlight)
 
             val plan = PendingWidgetBindReconciler.planReconciliation(
                 persistedPendingIds = persistedPending,
                 callbackWidgetId = callbackWidgetId,
-                committedWidgetIds = committedIds,
+                committedWidgetIds = snapshot.committedIds,
                 activePendingWidgetId = currentActiveId,
                 alreadyRecycledInSession = sessionRecycledIds,
-                inFlightCommitWidgetIds = protectedInFlight
+                inFlightCommitWidgetIds = snapshot.inFlightIds
             )
 
             // ③ 仅在系统确认删除成功后才移除待办并计入已清理；删除失败则保留待办以便稍后重试
@@ -356,26 +332,22 @@ internal fun rememberPaperMatrixExternalResultController(
         }
         val persistedAtStart = pendingBindStore.getPendingWidgetIds()
         if (persistedAtStart.isNotEmpty()) {
-            requestCommittedIdsSafely { committedIds ->
+            requestSnapshotSafely { snapshot ->
                 // ② 已用布局读取失败时直接跳过清理，避免误删在用组件
-                if (committedIds == null) return@requestCommittedIdsSafely
+                if (snapshot == null) return@requestSnapshotSafely
 
                 val activeIdNow = PendingExternalRequestCodec
                     .decodeBindPayload(pendingWidgetBindEncoded)
                     ?.appWidgetId
                 val currentPersisted = pendingBindStore.getPendingWidgetIds()
-                val protectedInFlight = decodeWidgetIdSet(inFlightCommitIdsRaw)
-                    .filter { it in currentPersisted && it !in committedIds }
-                    .toSet()
-                inFlightCommitIdsRaw = encodeWidgetIdSet(protectedInFlight)
 
                 val plan = PendingWidgetBindReconciler.planReconciliation(
                     persistedPendingIds = currentPersisted,
                     callbackWidgetId = null,
-                    committedWidgetIds = committedIds,
+                    committedWidgetIds = snapshot.committedIds,
                     activePendingWidgetId = activeIdNow,
                     alreadyRecycledInSession = sessionRecycledIds,
-                    inFlightCommitWidgetIds = protectedInFlight
+                    inFlightCommitWidgetIds = snapshot.inFlightIds
                 )
 
                 val recycledNow = mutableListOf<Int>()
@@ -469,7 +441,7 @@ internal fun rememberPaperMatrixExternalResultController(
                         deleteAndClearPending(pending.appWidgetId)
                         latestNotify("目标贴板已不存在，小组件「${pending.widgetLabel}」添加失败")
                     } else {
-                        commitWidgetAndSyncPending(pending)
+                        submitWidget(pending)
                     }
                 }
             }
@@ -498,7 +470,7 @@ internal fun rememberPaperMatrixExternalResultController(
             val configIntent = latestCreateConfigureIntent(payload.appWidgetId)
             if (configIntent == null) {
                 pendingWidgetBindEncoded = ""
-                commitWidgetAndSyncPending(payload)
+                submitWidget(payload)
                 return@latestVerifyBoard
             }
 
@@ -522,7 +494,7 @@ internal fun rememberPaperMatrixExternalResultController(
                         latestNotify("小组件「${payload.widgetLabel}」配置页启动失败，已取消添加")
                     }
                     ConfigureLaunchFailureOutcome.ADD_WITH_DEFAULT_CONFIG -> {
-                        commitWidgetAndSyncPending(payload)
+                        submitWidget(payload)
                         latestNotify("配置页暂不可用，已按默认样式添加「${payload.widgetLabel}」")
                     }
                 }

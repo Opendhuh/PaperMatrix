@@ -389,6 +389,12 @@ class BoardWorkspaceMutationExecutor(
 
 // ==================== 5. 持久化待办 appWidgetId 核对与残留绑定清理策略 ====================
 
+/** 已落盘的组件可以结束恢复记录；仍由当前进程提交的组件必须保留该记录。 */
+data class WidgetCommitSnapshot(
+    val committedIds: Set<Int>,
+    val inFlightIds: Set<Int>
+)
+
 /** 待办小组件绑定与已保存桌面布局核对后的清理计划 */
 data class PendingWidgetReconciliationPlan(
     val widgetIdsToRecycle: List<Int>,

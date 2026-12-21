@@ -130,8 +130,7 @@ fun PaperMatrixApp(viewModel: LauncherViewModel) {
         onCreateBindIntent = { appWidgetId, entry ->
             viewModel.appWidgetManager.createBindIntent(appWidgetId, entry.providerInfo)
         },
-        onGetCommittedWidgetIds = viewModel::getCommittedSystemWidgetIds,
-        clearPendingOnCommit = false
+        onGetWidgetCommitSnapshot = viewModel::getWidgetCommitSnapshot
     )
 
     PaperMatrixTheme(themeId = preferences.themeId) {

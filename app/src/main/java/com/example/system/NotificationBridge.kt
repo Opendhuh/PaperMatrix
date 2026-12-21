@@ -181,9 +181,16 @@ object NotificationBridge {
         return QuickReplyResult.Failed
     }
 
-    /** Google Play 合规模式不申请受限的 BIND_NOTIFICATION_LISTENER_SERVICE 权限 */
-    @Suppress("UNUSED_PARAMETER")
-    fun isNotificationAccessEnabled(context: Context): Boolean = false
+    /** 检查当前应用是否已获授系统「通知使用权」 */
+    fun isNotificationAccessEnabled(context: Context): Boolean {
+        val enabledListeners = Settings.Secure.getString(
+            context.contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        val expected = ComponentName(context, PaperNotificationListenerService::class.java).flattenToString()
+        val shortName = ComponentName(context, PaperNotificationListenerService::class.java).flattenToShortString()
+        return enabledListeners.contains(expected) || enabledListeners.contains(shortName)
+    }
 
     /** 检查当前桌面是否已成为系统默认主屏幕（Launcher） */
     fun isDefaultHomeLauncher(context: Context): Boolean {
@@ -198,6 +205,14 @@ object NotificationBridge {
             context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
         }
         return resolveInfo?.activityInfo?.packageName == context.packageName
+    }
+
+    /** 打开系统通知使用权授权页 */
+    fun openNotificationListenerSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
     }
 
     /** 打开系统默认桌面选择页（Android 10+ 优先 RoleManager，降级至 ACTION_HOME_SETTINGS） */
