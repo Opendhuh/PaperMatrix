@@ -1,10 +1,14 @@
 package com.example
 
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
+import com.example.system.HomeLauncher
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -30,6 +34,36 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
 
+    private val homeRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val status = viewModel.refreshHomeStatus()
+        viewModel.notifyUser(if (status.isDefault) "纸阵已是系统默认桌面" else "当前系统默认桌面仍是其他应用")
+    }
+
+    internal fun openHomeSelection() {
+        try {
+            val request = HomeLauncher.createRoleRequest(this)
+            if (request != null) {
+                homeRequest.launch(request)
+                return
+            }
+        } catch (_: ActivityNotFoundException) {
+            // Some system images only expose the default-app settings screen.
+        } catch (_: SecurityException) {
+            // A restricted role controller may still allow selection through Settings.
+        }
+        for (action in listOf(Settings.ACTION_HOME_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) {
+            try {
+                startActivity(Intent(action))
+                return
+            } catch (_: ActivityNotFoundException) {
+                continue
+            } catch (_: SecurityException) {
+                continue
+            }
+        }
+        viewModel.notifyUser("请在手机设置中搜索“默认桌面”并选择纸阵")
+    }
+
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
@@ -46,6 +80,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && HomeLauncher.isHomeIntent(intent)) viewModel.recordHomeDelivery()
         enableEdgeToEdge()
 
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
@@ -73,7 +108,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
-            PaperMatrixApp(viewModel = viewModel)
+            PaperMatrixApp(viewModel = viewModel, onOpenHomeSelection = ::openHomeSelection)
         }
     }
 
@@ -96,7 +131,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
+        if (HomeLauncher.isHomeIntent(intent)) {
+            viewModel.recordHomeDelivery()
             viewModel.onHomeKeyPressed()
         }
     }

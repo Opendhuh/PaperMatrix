@@ -47,6 +47,8 @@ import com.example.system.BoardWorkspaceMutationExecutor
 import com.example.system.BoardWorkspaceStore
 import com.example.system.InstalledWidgetProviderEntry
 import com.example.system.LiveWeatherService
+import com.example.system.HomeLauncher
+import com.example.system.HomeStatus
 import com.example.system.NotificationBridge
 import com.example.system.PendingAppWidgetBindPayload
 import com.example.system.PendingWidgetBindStore
@@ -367,8 +369,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _isNotificationAccessEnabled = MutableStateFlow(false)
     val isNotificationAccessEnabled: StateFlow<Boolean> = _isNotificationAccessEnabled.asStateFlow()
 
-    private val _isDefaultLauncher = MutableStateFlow(false)
-    val isDefaultLauncher: StateFlow<Boolean> = _isDefaultLauncher.asStateFlow()
+    private val _homeStatus = MutableStateFlow(HomeStatus())
+    val homeStatus: StateFlow<HomeStatus> = _homeStatus.asStateFlow()
+
+    fun refreshHomeStatus(): HomeStatus = HomeLauncher.read(appContext).also { _homeStatus.value = it }
 
     /** 底部轻量印刷风操作提示条 */
     private val _toastBanner = MutableStateFlow<String?>(null)
@@ -409,7 +413,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun refreshSystemStatuses() {
         val notifEnabled = NotificationBridge.isNotificationAccessEnabled(appContext)
         _isNotificationAccessEnabled.value = notifEnabled
-        _isDefaultLauncher.value = NotificationBridge.isDefaultHomeLauncher(appContext)
+        refreshHomeStatus()
         if (notifEnabled) {
             mediaBridge.startObserving(viewModelScope) { refreshMediaNow() }
             refreshMediaNow()
@@ -816,6 +820,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // ==================== Home 键事件、活页页面管理与桌面组件 ====================
+
+    fun recordHomeDelivery() {
+        HomeLauncher.recordDelivery(appContext)
+        refreshHomeStatus()
+    }
 
     fun onHomeKeyPressed() {
         _homeKeyTrigger.value = System.currentTimeMillis()

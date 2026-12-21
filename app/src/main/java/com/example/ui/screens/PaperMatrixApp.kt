@@ -99,7 +99,7 @@ private data class AddWidgetTarget(
  * - 顶层常驻 `BackHandler(enabled = true)` 拦截系统返回事件，彻底杜绝多按返回键退出至原厂桌面。
  */
 @Composable
-fun PaperMatrixApp(viewModel: LauncherViewModel) {
+fun PaperMatrixApp(viewModel: LauncherViewModel, onOpenHomeSelection: () -> Unit) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val workspaceLoadState by viewModel.boardWorkspaceLoadState.collectAsStateWithLifecycle()
     var pendingJumpPageId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -149,6 +149,7 @@ fun PaperMatrixApp(viewModel: LauncherViewModel) {
                 PaperMatrixWorkspaceContent(
                     viewModel = viewModel,
                     workspace = loadState.workspace,
+                    onOpenHomeSelection = onOpenHomeSelection,
                     pendingJumpPageId = pendingJumpPageId,
                     onConsumePendingJump = { pendingJumpPageId = null },
                     onScheduleJumpPage = { pendingJumpPageId = it },
@@ -165,6 +166,7 @@ fun PaperMatrixApp(viewModel: LauncherViewModel) {
 private fun PaperMatrixWorkspaceContent(
     viewModel: LauncherViewModel,
     workspace: BoardWorkspaceState,
+    onOpenHomeSelection: () -> Unit,
     pendingJumpPageId: String?,
     onConsumePendingJump: () -> Unit,
     onScheduleJumpPage: (String) -> Unit,
@@ -197,7 +199,7 @@ private fun PaperMatrixWorkspaceContent(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val kraftFolders by viewModel.kraftFolders.collectAsStateWithLifecycle()
     val isNotifEnabled by viewModel.isNotificationAccessEnabled.collectAsStateWithLifecycle()
-    val isDefaultHome by viewModel.isDefaultLauncher.collectAsStateWithLifecycle()
+    val homeStatus by viewModel.homeStatus.collectAsStateWithLifecycle()
     val toastBanner by viewModel.toastBanner.collectAsStateWithLifecycle()
 
     val pages = workspace.pages.ifEmpty { BoardWorkspaceState.defaultPages() }
@@ -478,7 +480,7 @@ private fun PaperMatrixWorkspaceContent(
             workspace = workspace,
             dockSlots = dockSlots,
             isNotificationAccessEnabled = isNotifEnabled,
-            isDefaultLauncher = isDefaultHome,
+            homeStatus = homeStatus,
             onSelectTheme = viewModel::setTheme,
             onAddGridBoardPage = { title ->
                 viewModel.addGridBoardPage(title) { newId ->
@@ -511,9 +513,7 @@ private fun PaperMatrixWorkspaceContent(
             onOpenNotificationSettings = {
                 NotificationBridge.openNotificationListenerSettings(context)
             },
-            onOpenDefaultHomeSettings = {
-                NotificationBridge.openDefaultHomeSettings(context)
-            },
+            onOpenDefaultHomeSettings = onOpenHomeSelection,
             onClearMessages = viewModel::clearCachedMessages,
             onDismiss = { showSettingsDrawer = false }
         )

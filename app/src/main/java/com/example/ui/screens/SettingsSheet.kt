@@ -47,12 +47,14 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,12 +68,16 @@ import com.example.data.model.LauncherPageConfig
 import com.example.data.model.LauncherPreferences
 import com.example.data.model.PrintThemeId
 import com.example.data.model.PrivacyMaskStyle
+import com.example.system.HomeLauncher
+import com.example.system.HomeStatus
 import com.example.system.LiveWeatherService
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPrintPalette
 import com.example.ui.theme.PrintThemeCatalog
 import com.example.ui.theme.PrintThemePalette
 import com.example.ui.theme.SpaceGroteskFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 桌面内嵌「半屏铜版纸抽屉（ModalBottomSheet）」：
@@ -89,7 +95,7 @@ fun SettingsModalSheet(
     workspace: BoardWorkspaceState,
     dockSlots: List<DockSlotConfig>,
     isNotificationAccessEnabled: Boolean,
-    isDefaultLauncher: Boolean,
+    homeStatus: HomeStatus,
     onSelectTheme: (PrintThemeId) -> Unit,
     onAddGridBoardPage: (String) -> Unit,
     onRenamePage: (pageId: String, newTitle: String) -> Unit,
@@ -109,6 +115,10 @@ fun SettingsModalSheet(
     onDismiss: () -> Unit
 ) {
     val palette = LocalPrintPalette.current
+    val appContext = LocalContext.current.applicationContext
+    val recentExit by produceState("读取中", appContext) {
+        value = withContext(Dispatchers.IO) { HomeLauncher.recentAbnormalExit(appContext) }
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val sheetBg = palette.coatedCardColors[0]
     val ink = palette.coatedCardInks[0]
@@ -623,14 +633,27 @@ fun SettingsModalSheet(
                 SystemGuideRow(
                     icon = Icons.Outlined.Home,
                     title = "设为系统默认主屏幕（CATEGORY_HOME）",
-                    statusEnabled = isDefaultLauncher,
-                    actionLabel = if (isDefaultLauncher) "已生效" else "设为默认",
+                    statusEnabled = homeStatus.isDefault,
+                    actionLabel = if (homeStatus.isDefault) "管理默认桌面" else "设为默认",
                     ink = ink,
                     subInk = subInk,
                     spot = spot,
                     onSpot = onSpot,
                     onClick = onOpenDefaultHomeSettings,
                     testTag = "guide_default_home"
+                )
+                val role = when (homeStatus.roleHeld) {
+                    true -> "已授予纸阵"
+                    false -> "未授予纸阵"
+                    null -> "本机未提供角色查询"
+                }
+                val lastHome = if (homeStatus.lastHomeMillis > 0L) {
+                    android.text.format.DateFormat.format("MM-dd HH:mm:ss", homeStatus.lastHomeMillis)
+                } else "尚无记录"
+                Text(
+                    text = "系统桌面角色：$role\nHome 解析包名：${homeStatus.resolvedPackage ?: "未解析"}\n纸阵最近收到 Home：$lastHome\n纸阵近期异常退出：$recentExit",
+                    color = subInk,
+                    fontSize = 12.sp
                 )
             }
 

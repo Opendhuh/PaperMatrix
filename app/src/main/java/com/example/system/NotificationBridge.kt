@@ -2,12 +2,9 @@ package com.example.system
 
 import android.app.PendingIntent
 import android.app.RemoteInput
-import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import com.example.data.model.MessageChannel
@@ -192,51 +189,11 @@ object NotificationBridge {
         return enabledListeners.contains(expected) || enabledListeners.contains(shortName)
     }
 
-    /** 检查当前桌面是否已成为系统默认主屏幕（Launcher） */
-    fun isDefaultHomeLauncher(context: Context): Boolean {
-        val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) }
-        val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.packageManager.resolveActivity(
-                intent,
-                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        }
-        return resolveInfo?.activityInfo?.packageName == context.packageName
-    }
-
     /** 打开系统通知使用权授权页 */
     fun openNotificationListenerSettings(context: Context) {
         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }
-    }
-
-    /** 打开系统默认桌面选择页（Android 10+ 优先 RoleManager，降级至 ACTION_HOME_SETTINGS） */
-    fun openDefaultHomeSettings(context: Context) {
-        val opened = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val roleManager = context.getSystemService(RoleManager::class.java)
-            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME) && !roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
-                runCatching {
-                    val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(intent)
-                    true
-                }.getOrDefault(false)
-            } else {
-                false
-            }
-        } else {
-            false
-        }
-        if (!opened) {
-            val fallback = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching { context.startActivity(fallback) }
-        }
     }
 }
