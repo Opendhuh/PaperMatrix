@@ -6,6 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.widget.Toast
+import com.example.system.summary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import com.example.system.HomeLauncher
@@ -34,21 +40,65 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
 
+    private val activityTag = Integer.toHexString(System.identityHashCode(this))
+
+    private fun log(event: String) = runJournal.event("activity=$activityTag task=$taskId $event")
+
+    private fun source(intent: Intent?) = when {
+        HomeLauncher.isHomeIntent(intent) -> "HOME"
+        intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> "ICON"
+        else -> "OTHER"
+    }
+
+    private val exportLog = activityResultRegistry.register(
+        "papermatrix.export.diagnostics.v1", this, ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val app = applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                val feedback = try {
+                    val report = app.runJournal.report()
+                    val stream = app.contentResolver.openOutputStream(uri, "wt")
+                        ?: throw java.io.IOException("document unavailable")
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(report) }
+                    "运行日志已保存"
+                } catch (e: Exception) {
+                    app.runJournal.event("导出失败 ${e.javaClass.simpleName}")
+                    "日志保存失败，请重新选择位置"
+                }
+                withContext(Dispatchers.Main) { Toast.makeText(app, feedback, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    internal fun saveLog() {
+        try {
+            exportLog.launch("PaperMatrix-运行日志-${System.currentTimeMillis()}.txt")
+        } catch (e: ActivityNotFoundException) {
+            log("导出失败 ${e.javaClass.simpleName}")
+            viewModel.notifyUser("未找到系统文件保存器，可在日志预览中长按复制")
+        }
+    }
+
     private val homeRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val status = viewModel.refreshHomeStatus()
+        log("默认桌面申请回执 result=${it.resultCode} ${status.summary()}")
         viewModel.notifyUser(if (status.isDefault) "纸阵已是系统默认桌面" else "当前系统默认桌面仍是其他应用")
     }
 
     internal fun openHomeSelection() {
+        log("用户打开默认桌面选择")
         try {
             val request = HomeLauncher.createRoleRequest(this)
             if (request != null) {
                 homeRequest.launch(request)
                 return
             }
-        } catch (_: ActivityNotFoundException) {
+        } catch (e: ActivityNotFoundException) {
+            log("桌面角色申请失败 ${e.javaClass.simpleName}")
             // Some system images only expose the default-app settings screen.
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
+            log("桌面角色申请失败 ${e.javaClass.simpleName}")
             // A restricted role controller may still allow selection through Settings.
         }
         for (action in listOf(Settings.ACTION_HOME_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) {
@@ -80,6 +130,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        log("CREATE source=${source(intent)} restored=${savedInstanceState != null}")
         if (savedInstanceState == null && HomeLauncher.isHomeIntent(intent)) viewModel.recordHomeDelivery()
         enableEdgeToEdge()
 
@@ -108,22 +159,41 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
-            PaperMatrixApp(viewModel = viewModel, onOpenHomeSelection = ::openHomeSelection)
+            PaperMatrixApp(viewModel = viewModel, onOpenHomeSelection = ::openHomeSelection, onExportLog = ::saveLog)
         }
     }
 
     override fun onStart() {
         super.onStart()
+        log("START")
         viewModel.appWidgetManager.startListening()
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.refreshSystemStatuses()
+        log("RESUME ${viewModel.homeStatus.value.summary()}")
         viewModel.refreshTelemetry(showFeedback = false)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        log("FOCUS $hasFocus")
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        log("USER_LEAVE_HINT")
+    }
+
+    override fun onPause() {
+        log("PAUSE finishing=$isFinishing")
+        super.onPause()
+    }
+
     override fun onStop() {
+        val status = runCatching { HomeLauncher.read(this).summary() }.getOrElse { "状态读取失败" }
+        log("STOP finishing=$isFinishing $status")
         viewModel.appWidgetManager.stopListening()
         super.onStop()
     }
@@ -131,13 +201,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        log("NEW_INTENT source=${source(intent)}")
         if (HomeLauncher.isHomeIntent(intent)) {
             viewModel.recordHomeDelivery()
+            log("HOME 已送达 ${viewModel.homeStatus.value.summary()}")
             viewModel.onHomeKeyPressed()
         }
     }
 
     override fun onDestroy() {
+        log("DESTROY finishing=$isFinishing configChange=$isChangingConfigurations")
         super.onDestroy()
         runCatching { unregisterReceiver(screenOffReceiver) }
         runCatching { unregisterReceiver(packageChangeReceiver) }

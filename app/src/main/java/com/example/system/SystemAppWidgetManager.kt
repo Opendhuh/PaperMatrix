@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.compose.runtime.Immutable
 import com.example.data.model.WidgetGridSize
+import com.example.runJournal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -56,7 +57,7 @@ class SystemAppWidgetManager(context: Context) {
         runCatching {
             appWidgetHost.startListening()
             isListening = true
-        }
+        }.onFailure { appContext.runJournal.event("小组件开始监听失败 ${it.javaClass.simpleName}") }
     }
 
     /** 在 Activity onStop 或宿主销毁时停止监听以节省电量与内存 */
@@ -64,7 +65,7 @@ class SystemAppWidgetManager(context: Context) {
         if (!isListening) return
         runCatching {
             appWidgetHost.stopListening()
-        }
+        }.onFailure { appContext.runJournal.event("小组件停止监听失败 ${it.javaClass.simpleName}") }
         isListening = false
     }
 

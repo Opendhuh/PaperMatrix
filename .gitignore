@@ -15,4 +15,16 @@
 .cxx
 local.properties
 .env
-debug.keystore
+
+# 本地签名、配置与诊断导出
+*.jks
+*.keystore
+*.keystore.base64
+keystore.properties
+.env.*
+!.env.example
+.aistudio/
+*.apk
+*.aab
+*.log
+PaperMatrix-运行日志-*.txt

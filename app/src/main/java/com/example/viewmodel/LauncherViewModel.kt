@@ -47,6 +47,7 @@ import com.example.system.BoardWorkspaceMutationExecutor
 import com.example.system.BoardWorkspaceStore
 import com.example.system.InstalledWidgetProviderEntry
 import com.example.system.LiveWeatherService
+import com.example.runJournal
 import com.example.system.HomeLauncher
 import com.example.system.HomeStatus
 import com.example.system.NotificationBridge
@@ -404,6 +405,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 seedDefaultFoldersIfNeeded = { seedInitialFoldersIfNeeded(apps) }
             )
             if (migrationStatus == LegacyMigrationStatus.FAILED_PRESERVED_LEGACY) {
+                appContext.runJournal.event("旧配置库迁移失败，已保留原库")
                 showBanner("旧版档案袋迁移暂未完成，已保留原数据，重启桌面将自动重试")
             }
         }
@@ -1546,6 +1548,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         showBanner("已更新实时天气：${liveCity.nameCn} ${liveCity.temperatureC}°C")
                     }
                 }.onFailure { err ->
+                    if (err !is kotlinx.coroutines.CancellationException) appContext.runJournal.event("天气更新失败 ${err.javaClass.simpleName}")
                     if (showFeedback) {
                         showBanner(err.message ?: "网络异常，已保留上次气象数据")
                     }

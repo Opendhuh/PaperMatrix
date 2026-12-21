@@ -4,14 +4,28 @@
 
 - **应用名**：纸阵桌面
 - **Application ID**：`com.aistudio.papermatrix.krmvqx`
-- **当前版本**：`1.0.2`（`versionCode = 3`）
+- **当前版本**　`1.0.4`（`versionCode = 5`）
 - **支持系统**：Android 7.0+（`minSdk = 24`，`targetSdk = 36`，`compileSdk = 36.1`）
 
 ---
 
-## 一、核心架构与三页横向交互
+## 从 v1.0.2 到 v1.0.4
 
-桌面采用 `HorizontalPager(initialPage = 1)` 三页居中架构，默认打开停靠在中页（铜版首屏）：
+| 源码版本 | 变化 |
+| --- | --- |
+| v1.0.4 | 在桌面设置里标记问题复现起点、查看运行日志和最近一次未捕获异常，按需导出 TXT。 |
+| v1.0.3 | 区分从应用图标启动和按 Home 回桌面，支持请求默认桌面角色，展示系统当前选择与异常退出记录。 |
+| v1.0.2 修订 | 恢复经用户授权的通知回执和媒体会话，保护正在保存的第三方小组件，补充重建与返回键测试。 |
+
+### 设置默认桌面和排查 Home 键
+
+点右上角设置图标，进入「通知权限与设为默认桌面引导」，点「设为默认」并按系统提示选择纸阵。若使用 vivo / iQOO 的 OriginOS，按 Home 后仍切回系统桌面，可在系统设置中搜索「更换系统桌面」，确认「允许更换桌面」已开启、「点击主屏键锁定系统桌面」已关闭。选项名称可能随系统版本变化。
+
+如需排查，先在桌面设置里点「标记复现起点」，复现后打开「运行日志与报错」，点「刷新」或「导出 TXT」。日志保存在应用私有的非备份目录。导出内容包含机型、系统版本、桌面包名、时间线和异常堆栈，分享前请检查个人信息。系统进程退出历史需要 Android 11 及以上。
+
+## 一、桌面活页与交互
+
+默认有三张内置活页。可在「活页页面管理」中新增、排序或重命名方格贴板，指定按 Home 时返回的页面。冷启动时先读取已保存的布局。按返回键会依次退出弹层或编辑态、回到主页，在主页继续按返回键会留在桌面。
 
 ```text
 [ Page 0: 左滑页 ]          [ Page 1: 默认首屏 ]          [ Page 2: 右滑页 ]
@@ -38,7 +52,7 @@
 - **卡片 3（NO.03 // 声纹印版音乐卡）**：
   - 通过 `MediaSessionManager` 读取活跃第三方音乐播放器曲目、播放进度与封面，并支持通过系统 Android Photo Picker（零存储权限）自定义导入本地封面。
   - **封面加载容错与原子落盘保存**：严格校验 URI 协议白名单、2 MB 下载体积上限、4 秒超时、防像素炸弹尺寸校验与 60 秒失败冷却；自定义封面写入私有目录时采用临时文件刷盘 + 原封面备份回滚机制，仅确认文件落盘成功后才更新界面，失败时保留原封面并明确提示用户。
-- **底部 4 入口 Dock**：默认「电话、相机、浏览器、桌面设置」，长按任意格位可替换为本机任意已安装应用或恢复默认。
+- **底部 4 入口 Dock**：默认「电话、相机、浏览器、系统设置」，长按任意格位可替换为本机任意已安装应用或恢复默认。
 
 ### 2. 右滑页（牛皮纸档案袋整理套件）
 - 三只带错位凸耳标签、封口压痕虚线与纤维颗粒材质的哑光牛皮纸档案袋，支持自定义重命名与本机 App 增删。
@@ -47,19 +61,25 @@
 ### 3. 左滑页（全部应用 ASCII 总目录）
 - 基于 `<queries>`（`ACTION_MAIN` + `CATEGORY_LAUNCHER`）读取本机可启动应用，按中英文首字母 A–Z 排序，配即时搜索栏与右侧拖拽索引条，长按可归档至档案袋或固定至 Dock。
 
+### 4. 方格贴板与小组件
+
+在「添加桌面组件」里可以选热敏小票、打孔与年度点阵、ASCII 硬件仪或半调拍立得，也能添加系统第三方小组件。按系统提示完成绑定和配置后，可在贴板上调整尺寸和顺序。删除时先保存布局，再释放对应的小组件绑定或照片。
+
 ---
 
 ## 二、数据存储隔离与隐私说明
+
+QQ / 微信通知回执与系统媒体控制需用户单独授予系统通知使用权。设为默认桌面不会自动授予该权限。可在桌面设置中管理授权或清空本地通知回执缓存。
 
 ### 1. 全新配置库隔离、1.0.1 无损迁移与备份白名单
 - **新版用户配置库（`papermatrix_config.db`，Room v2，保留 `1.json` 并导出 `2.json`，含 `MIGRATION_1_2` 无损升级）**：仅存放牛皮纸档案袋、应用归档映射及事务内迁移完成标记（`config_migration_meta`），从未包含聊天记录表；从上一轮 1.0.2（v1）覆盖安装时仅增量创建 `config_migration_meta`，完整保留原有档案袋与应用归档。
 - **独立聊天缓存库（`papermatrix_chat_cache.db`，Room v1，已导出 schema）**：独立存放微信/QQ 通知缓存与已发快捷回复记录。
 - **1.0.1 旧库（`papermatrix_launcher.db`）升级无损迁移与失败重试**：
-  - `backup_rules.xml`（Android 11 及以下）与 `data_extraction_rules.xml`（Android 12+ 的 `<cloud-backup>` 与 `<device-transfer>`）均采用**白名单策略**，仅允许备份 `papermatrix_config.db`（含 `-wal`/`-shm`）与 `file/datastore/`，并**自安装起（含首次启动迁移前）即显式排除**：
+  - `backup_rules.xml`（Android 11 及以下）与 `data_extraction_rules.xml`（Android 12+ 的 `<cloud-backup>` 与 `<device-transfer>`）均采用**白名单策略**，仅允许备份 `papermatrix_config.db`（含 `-wal`/`-shm`）与 `file/datastore/`。以下内容自安装起即在白名单之外。
     - 旧版 1.0.1 混合库 `papermatrix_launcher.db` 及其 `-wal` / `-shm` / `-journal`；
     - 新版聊天缓存库 `papermatrix_chat_cache.db` 及其 `-wal` / `-shm` / `-journal`；
     - 本地天气定位缓存 `papermatrix_live_weather_cache.xml`。
-  - 首次启动 1.0.2 时，`LauncherStartupCoordinator` 与 `LegacyLauncherDbMigrator` 会在同一 Room 事务内将旧库 `kraft_folders` 与 `folder_apps` 连同迁移完成标记原子提交至 `papermatrix_config.db`（严格跳过 `cached_messages`），仅在确认完成标记落盘后才清理旧库；若首次迁移失败，启动流程会立即**暂停默认档案袋初始化并保留旧库**，待下次重启自动重试。
+  - 从 1.0.1 升级后首次启动时，`LauncherStartupCoordinator` 与 `LegacyLauncherDbMigrator` 会在同一 Room 事务内将旧库 `kraft_folders` 与 `folder_apps` 连同迁移完成标记原子提交至 `papermatrix_config.db`（严格跳过 `cached_messages`），仅在确认完成标记落盘后才清理旧库；若首次迁移失败，启动流程会立即**暂停默认档案袋初始化并保留旧库**，待下次重启自动重试。
 
 ### 2. 联网与定位隐私披露
 - **天气数据**：仅将当前选定城市或授权定位经纬度发送至 **Open-Meteo**（`api.open-meteo.com`）获取实时天气与预报。
@@ -78,27 +98,19 @@
 - **Android Gradle Plugin (AGP)**：**9.1.1**（见 `gradle/libs.versions.toml`）
 - **Gradle Wrapper**：**Gradle 9.3.1**（仓库根目录已包含 `gradlew`、`gradlew.bat`、`gradle/wrapper/gradle-wrapper.jar` 与 `gradle/wrapper/gradle-wrapper.properties`）
 
-### 2. 从 AI Studio 导出的源码 ZIP 本地构建说明
+### 2. 从仓库构建
 
-> **平台打包边界说明**：AI Studio 导出 ZIP 时会自动剔除 `debug.keystore` / `debug.keystore.base64` 且不保留脚本 Unix 执行位，且托管工作区受平台规则约束必须保留 `app/build.gradle.kts` 中既有 `signingConfigs` 配置以确保流式模拟器签名兼容。因此解压导出包后请按以下任一方式构建：
+安装上面的 JDK、SDK 和 Android Build Tools 36.0.0。仓库保留 AI Studio 的签名配置，Debug 构建在项目根目录查找 `debug.keystore`。调试密钥不随源码分发。若要覆盖安装之前的版本，请使用给旧包签名的同一把密钥。仅在首次本地开发且没有原密钥时生成新的调试密钥。
 
 ```bash
-# 1. 确保环境变量指向已安装 Android SDK 36.1（platforms;android-36.1）的目录
-export ANDROID_SDK_ROOT=/path/to/Android/Sdk
-
-# 2. 恢复 gradlew 可执行权限
+export ANDROID_HOME=/path/to/Android/Sdk
 chmod +x gradlew
-
-# 3. 准备调试签名（二选一）：
-#    方式 A（无需改动 build.gradle.kts，一行生成标准 Android Debug Keystore）：
-keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -keypass android \
-  -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-  -dname "CN=Android Debug,O=Android,C=US"
-#    方式 B（独立本地仓库改用 AGP 默认调试签名）：
-#    在 app/build.gradle.kts 的 buildTypes.debug 中注释或移除 `signingConfig = signingConfigs.getByName("debugConfig")`。
-
-# 4. 构建 Debug APK 并运行全部离线 JVM 单元测试
-./gradlew :app:assembleDebug :app:testDebugUnitTest
+if [ ! -f debug.keystore ]; then
+  keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -keypass android \
+    -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Android Debug,O=Android,C=US"
+fi
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
 构建产物位置：`app/build/outputs/apk/debug/app-debug.apk`。
@@ -127,4 +139,4 @@ keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -keypa
 | `app/schemas/` | Room 导出结构快照（`LauncherConfigDatabase/1.json`、`2.json` 与 `ChatCacheDatabase/1.json`） |
 | `app/src/test/` | 整改验收核心单元测试（`PaperMatrixAcceptanceUnitTest.kt`、`LauncherConfigMigrationTest.kt`） |
 
-更多逐项验收对照与真机测试清单请参阅 [`DELIVERY_CHECKLIST.md`](./DELIVERY_CHECKLIST.md)。
+历史资料见 [v1.0.2 交付验收清单](./DELIVERY_CHECKLIST.md)。

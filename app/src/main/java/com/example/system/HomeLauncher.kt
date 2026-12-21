@@ -20,12 +20,16 @@ object HomeLauncher {
     private const val PREFS = "papermatrix_home_delivery"
     private const val LAST_HOME = "last_home_millis"
 
+    @Volatile private var lastDeliveryInProcess: Long? = null
+
     fun isHomeIntent(intent: Intent?): Boolean =
         intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)
 
     fun recordDelivery(context: Context) {
+        val now = System.currentTimeMillis()
+        lastDeliveryInProcess = now
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(LAST_HOME, System.currentTimeMillis()).apply()
+            .putLong(LAST_HOME, now).apply()
     }
 
     fun read(context: Context): HomeStatus {
@@ -41,7 +45,7 @@ object HomeLauncher {
                 null
             }
         } else null
-        val last = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(LAST_HOME, 0L)
+        val last = lastDeliveryInProcess ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(LAST_HOME, 0L)
         return HomeStatus(held, resolved, held ?: (resolved == context.packageName), last)
     }
 

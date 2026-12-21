@@ -111,6 +111,7 @@ fun SettingsModalSheet(
     onRequestEditDockSlot: (DockSlotConfig) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
+    onExportLog: () -> Unit,
     onClearMessages: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -655,6 +656,7 @@ fun SettingsModalSheet(
                     color = subInk,
                     fontSize = 12.sp
                 )
+                JournalControls(onExportLog)
             }
 
             Spacer(modifier = Modifier.height(12.dp))

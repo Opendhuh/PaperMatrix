@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.runJournal
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -99,7 +100,7 @@ private data class AddWidgetTarget(
  * - 顶层常驻 `BackHandler(enabled = true)` 拦截系统返回事件，彻底杜绝多按返回键退出至原厂桌面。
  */
 @Composable
-fun PaperMatrixApp(viewModel: LauncherViewModel, onOpenHomeSelection: () -> Unit) {
+fun PaperMatrixApp(viewModel: LauncherViewModel, onOpenHomeSelection: () -> Unit, onExportLog: () -> Unit) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val workspaceLoadState by viewModel.boardWorkspaceLoadState.collectAsStateWithLifecycle()
     var pendingJumpPageId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -150,6 +151,7 @@ fun PaperMatrixApp(viewModel: LauncherViewModel, onOpenHomeSelection: () -> Unit
                     viewModel = viewModel,
                     workspace = loadState.workspace,
                     onOpenHomeSelection = onOpenHomeSelection,
+                    onExportLog = onExportLog,
                     pendingJumpPageId = pendingJumpPageId,
                     onConsumePendingJump = { pendingJumpPageId = null },
                     onScheduleJumpPage = { pendingJumpPageId = it },
@@ -167,6 +169,7 @@ private fun PaperMatrixWorkspaceContent(
     viewModel: LauncherViewModel,
     workspace: BoardWorkspaceState,
     onOpenHomeSelection: () -> Unit,
+    onExportLog: () -> Unit,
     pendingJumpPageId: String?,
     onConsumePendingJump: () -> Unit,
     onScheduleJumpPage: (String) -> Unit,
@@ -239,6 +242,7 @@ private fun PaperMatrixWorkspaceContent(
     // 响应 singleTask 下按下系统 Home 键：收起所有浮层并平滑回到用户指定的默认主屏页
     LaunchedEffect(homeKeyTrigger) {
         if (homeKeyTrigger > 0L) {
+            context.runJournal.event("处理 Home 页码=${pagerState.currentPage} 目标=$homeIndex")
             editingDockSlot = null
             addWidgetTarget = null
             showSettingsDrawer = false
@@ -271,6 +275,7 @@ private fun PaperMatrixWorkspaceContent(
             currentPageIndex = pagerState.currentPage,
             defaultHomePageIndex = homeIndex
         )
+        context.runJournal.event("处理 Back action=$action")
         when (action) {
             LauncherBackAction.CLOSE_OVERLAY -> {
                 when {
@@ -514,6 +519,7 @@ private fun PaperMatrixWorkspaceContent(
                 NotificationBridge.openNotificationListenerSettings(context)
             },
             onOpenDefaultHomeSettings = onOpenHomeSelection,
+            onExportLog = onExportLog,
             onClearMessages = viewModel::clearCachedMessages,
             onDismiss = { showSettingsDrawer = false }
         )
