@@ -1,5 +1,7 @@
 # 纸阵桌面 (PaperMatrix)
 
+[使用许可 · MITNC-1.0](#使用许可)
+
 **纸阵桌面 (PaperMatrix)** 是一款基于 **Kotlin + Jetpack Compose** 构建的 Android 系统桌面启动器（Launcher），声明了 `CATEGORY_HOME` 与 `CATEGORY_DEFAULT` Intent Filter，可直接设为系统默认主屏幕。应用将「高克重铜版纸材质」「哑光牛皮纸档案袋」「点阵 / 半调（Dot-Matrix / Halftone）」与「等宽 ASCII 字符美学」融为一体。
 
 - **应用名**：纸阵桌面
@@ -140,3 +142,13 @@ fi
 | `app/src/test/` | 整改验收核心单元测试（`PaperMatrixAcceptanceUnitTest.kt`、`LauncherConfigMigrationTest.kt`） |
 
 历史资料见 [v1.0.2 交付验收清单](./DELIVERY_CHECKLIST.md)。
+
+## 使用许可
+
+纸阵桌面采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)，适用于本项目有权许可的原创内容。
+
+除许可证第 2 条定义的 Anthropic 及相关主体外，使用者可按条款使用、修改、分发、商用和销售本作品。再分发时须保留版权声明、许可声明和第 2 条限制。衍生作品也须遵守第 2 条。独立使用者可以为自己的项目选择工具，这不赋予 Anthropic 留存或利用本作品的权利。
+
+这是一份基于 MIT 的自定义源码可用许可。完整条款以仓库中的 [LICENSE](LICENSE) 为准，模板来自 [the-shop/mitnc](https://github.com/the-shop/mitnc)。
+
+Gradle Wrapper 和其他第三方组件沿用各自的许可证。JetBrains Mono 和 Space Grotesk 字体遵循 [SIL Open Font License 1.1](app/src/main/assets/licenses/fonts-OFL-1.1.txt)。
